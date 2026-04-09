@@ -1,0 +1,122 @@
+<div class="chat-layout" [class.sidebar-collapsed]="!sidebarOpen" [class.mobile-sidebar-open]="sidebarOpen">
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <button class="icon-button" (click)="sidebarOpen = !sidebarOpen" aria-label="Toggle sidebar">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+          <path d="M4 6h16v2H4V6Zm0 5h16v2H4v-2Zm0 5h10v2H4v-2Z" fill="currentColor"></path>
+        </svg>
+      </button>
+      <h1 *ngIf="sidebarOpen">ChainIQ Chat</h1>
+    </div>
+
+    <button class="new-session" *ngIf="sidebarOpen" (click)="startNewConversation()">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+        <path d="M19 11H13V5h-2v6H5v2h6v6h2v-6h6v-2Z" fill="currentColor"></path>
+      </svg>
+      New chat
+    </button>
+
+    <div class="sessions" *ngIf="sidebarOpen">
+      <div class="section-label">Sessions</div>
+      <div class="session-empty" *ngIf="!loadingSessions && sessions.length === 0">No sessions yet</div>
+      <div class="session-empty error" *ngIf="sessionLoadError">{{ sessionLoadError }}</div>
+      <button
+        class="session-item"
+        *ngFor="let session of displayedSessions; trackBy: trackSession"
+        [class.active]="session.session_id === selectedSessionId"
+        (click)="openSession(session)">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+          <path d="M4 4h16v12H4V4Zm2 2v8h12V6H6Zm-2 12h16v2H4v-2Z" fill="currentColor"></path>
+        </svg>
+        <span>{{ session.title }}</span>
+      </button>
+
+      <button class="view-more" *ngIf="hasMoreSessions" (click)="toggleShowAllSessions()">
+        {{ showAllSessions ? 'View less' : 'View more' }}
+      </button>
+    </div>
+  </aside>
+
+  <button class="mobile-backdrop" *ngIf="sidebarOpen" (click)="sidebarOpen = false" aria-label="Close sidebar"></button>
+
+  <main class="chat-main">
+    <header class="chat-header">
+      <div class="header-left">
+        <button class="mobile-menu" (click)="sidebarOpen = true" aria-label="Open sidebar">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+            <path d="M4 6h16v2H4V6Zm0 5h16v2H4v-2Zm0 5h10v2H4v-2Z" fill="currentColor"></path>
+          </svg>
+        </button>
+        <h2>{{ selectedSessionTitle }}</h2>
+      </div>
+      <span class="message-count">{{ messages.length }} messages</span>
+    </header>
+
+    <section class="messages" #messagesContainer>
+      <div class="session-loading" *ngIf="showSessionLoadingIndicator">
+        <span></span><span></span><span></span>
+      </div>
+
+      <div class="empty-state" *ngIf="messages.length === 0">
+        Ask procurement or supply-chain questions to begin.
+      </div>
+
+      <article class="message" *ngFor="let message of messages; let i = index;" [class.user]="message.role === 'user'">
+        <div class="avatar" [class.user-avatar]="message.role === 'user'">
+          <svg *ngIf="message.role === 'assistant'" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M12 2a4 4 0 0 1 4 4v1h1a3 3 0 0 1 3 3v5a7 7 0 1 1-14 0v-5a3 3 0 0 1 3-3h1V6a4 4 0 0 1 4-4Zm-2 5h4V6a2 2 0 1 0-4 0v1Zm-1 2a1 1 0 0 0-1 1v5a5 5 0 1 0 10 0v-5a1 1 0 0 0-1-1H9Z" fill="currentColor"></path>
+          </svg>
+          <svg *ngIf="message.role === 'user'" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5Zm0 2c-4.42 0-8 2.24-8 5v1h16v-1c0-2.76-3.58-5-8-5Z" fill="currentColor"></path>
+          </svg>
+        </div>
+
+        <div class="bubble-wrap">
+          <div class="bubble">
+            <div class="typing" *ngIf="message.pending">
+              <span></span><span></span><span></span>
+            </div>
+            <ng-container *ngFor="let block of message.blocks">
+              <p class="text-block" *ngIf="block.type === 'text'" [innerHTML]="block.content"></p>
+
+              <div class="table-wrap" *ngIf="block.type === 'table'">
+                <table>
+                  <thead>
+                    <tr>
+                      <th *ngFor="let header of block.headers" [innerHTML]="header"></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr *ngFor="let row of block.rows">
+                      <td *ngFor="let col of row" [innerHTML]="col"></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </ng-container>
+          </div>
+
+          <div class="meta">
+            <span>{{ formatTime(message.timestamp) }}</span>
+            <span *ngIf="message.pending">Generating response…</span>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <footer class="composer">
+      <textarea
+        #composer
+        [(ngModel)]="messageText"
+        placeholder="Ask a question…"
+        (input)="onComposerInput(composer)"
+        (keydown.enter)="$event.preventDefault(); sendMessage()"
+      ></textarea>
+      <button class="send" (click)="sendMessage()" [disabled]="sendingMessage || !messageText.trim()">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <path d="M2 21 23 12 2 3v7l15 2-15 2v7Z" fill="currentColor"></path>
+        </svg>
+      </button>
+    </footer>
+  </main>
+</div>
